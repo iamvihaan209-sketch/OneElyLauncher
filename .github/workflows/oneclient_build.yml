@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: oneclient-optimized-build-${{ github.ref }}
@@ -63,12 +63,12 @@ jobs:
         shell: pwsh
         run: |
           git config --global core.longpaths true
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $vs = & "${env:ProgramFiles(x86)}\\Microsoft Visual Studio\\Installer\\vswhere.exe" -latest -products * -property installationPath
           if (-not $vs) { Write-Error 'No Visual Studio installation found'; exit 1 }
-          if (-not (Test-Path "$env:ProgramFiles\LLVM\bin\clang-cl.exe")) { Write-Error 'LLVM is not installed'; exit 1 }
-          New-Item -ItemType Junction -Force -Path "$env:ProgramFiles\Microsoft Visual Studio\2022\BuildTools" -Target $vs -ErrorAction Stop
-          "LLVM_HOME=$env:ProgramFiles\LLVM" >> $env:GITHUB_ENV
-          "$env:ProgramFiles\LLVM\bin" >> $env:GITHUB_PATH
+          if (-not (Test-Path "$env:ProgramFiles\\LLVM\\bin\\clang-cl.exe")) { Write-Error 'LLVM is not installed'; exit 1 }
+          New-Item -ItemType Junction -Force -Path "$env:ProgramFiles\\Microsoft Visual Studio\\2022\\BuildTools" -Target $vs -ErrorAction Stop
+          "LLVM_HOME=$env:ProgramFiles\\LLVM" >> $env:GITHUB_ENV
+          "$env:ProgramFiles\\LLVM\\bin" >> $env:GITHUB_PATH
 
       - name: Build optimized application
         shell: bash
@@ -92,3 +92,53 @@ jobs:
             ${{ matrix.target != '' && format('target/{0}/release', matrix.target) || 'target/release' }}/oneclient_app${{ startsWith(matrix.platform, 'windows') && '.exe' || '' }}
           if-no-files-found: error
           retention-days: 14
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download all platform binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir downloaded
+
+      - name: Prepare release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          for artifact_dir in downloaded/oneclient-*; do
+            [ -d "$artifact_dir" ] || continue
+            artifact_name="${artifact_dir##*/}"
+            for binary in "$artifact_dir"/*; do
+              [ -f "$binary" ] || continue
+              suffix=""
+              [[ "$binary" == *.exe ]] && suffix=".exe"
+              cp "$binary" "release-assets/${artifact_name}${suffix}"
+            done
+          done
+          count=$(find release-assets -maxdepth 1 -type f | wc -l | tr -d ' ')
+          if [ "$count" -ne 5 ]; then
+            echo "Expected 5 platform binaries, found $count"
+            find downloaded -maxdepth 3 -type f -print
+            exit 1
+          fi
+          ls -lh release-assets
+
+      - name: Create and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="oneclient-optimized-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" release-assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "OneClient Optimized Build #${GITHUB_RUN_NUMBER}" \
+            --notes "Automated optimized (release profile with fat LTO) build for all five supported targets.\n\nSource commit: ${GITHUB_SHA}" \
+            --target "$GITHUB_SHA" \
+            --latest=false
