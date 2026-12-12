@@ -91,7 +91,6 @@ fn account_from_response(
 }
 
 async fn send(
-    client: &Client,
     step: MinecraftAuthStep,
     request: reqwest::RequestBuilder,
 ) -> Result<AuthResponse, MinecraftAuthError> {
@@ -133,7 +132,6 @@ pub async fn authenticate(
         None => password.to_owned(),
     };
     let mut response = send(
-        client,
         MinecraftAuthStep::ElyByAuthenticate,
         client.post(format!("{AUTH_SERVER}/auth/authenticate")).json(&json!({
             "agent": { "name": "Minecraft", "version": 1 },
@@ -154,7 +152,6 @@ pub async fn refresh(
     account: &MinecraftAccount,
 ) -> Result<MinecraftAccount, MinecraftAuthError> {
     let mut response = send(
-        client,
         MinecraftAuthStep::ElyByRefresh,
         client.post(format!("{AUTH_SERVER}/auth/refresh")).json(&json!({
             "accessToken": account.access_token,
