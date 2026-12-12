@@ -241,6 +241,39 @@ impl MutationCapability for AddMicrosoftAccountMutation {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct AddElyByAccountMutation;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct AddElyByAccountKeys {
+    pub username: String,
+    pub password: String,
+    pub two_factor_code: Option<String>,
+}
+
+impl MutationCapability for AddElyByAccountMutation {
+    type Ok = MinecraftAccount;
+    type Err = LauncherError;
+    type Keys = AddElyByAccountKeys;
+
+    async fn run(&self, keys: &Self::Keys) -> Result<Self::Ok, Self::Err> {
+        Ok(crate::launcher::state()?.auth
+            .add_elyby_account(
+                keys.username.clone(),
+                keys.password.clone(),
+                keys.two_factor_code.clone(),
+            )
+            .await?)
+    }
+
+    async fn on_settled(&self, _keys: &Self::Keys, result: &Result<Self::Ok, Self::Err>) {
+        if let Ok(account) = result {
+            invalidate_auth_queries(Some(account.id)).await;
+            notify_account_added(account).await;
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AddOfflineAccountMutation;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -389,6 +422,10 @@ pub fn use_cancel_microsoft_login() -> UseMutation<CancelMicrosoftLoginMutation>
 
 pub fn use_add_microsoft_account() -> UseMutation<AddMicrosoftAccountMutation> {
     use_mutation(Mutation::new(AddMicrosoftAccountMutation))
+}
+
+pub fn use_add_elyby_account() -> UseMutation<AddElyByAccountMutation> {
+    use_mutation(Mutation::new(AddElyByAccountMutation))
 }
 
 pub fn use_add_offline_account() -> UseMutation<AddOfflineAccountMutation> {
