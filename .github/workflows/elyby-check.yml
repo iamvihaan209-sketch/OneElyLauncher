@@ -1,6 +1,15 @@
 name: Ely.by integration checks
 
 on:
+  push:
+    branches:
+      - "feature/elyby-auth"
+    paths:
+      - "packages/oneclient_auth/**"
+      - "packages/oneclient_core/**"
+      - "packages/oneclient_app/**"
+      - "packages/oneclient_cli/**"
+      - ".github/workflows/elyby-check.yml"
   pull_request:
     paths:
       - "packages/oneclient_auth/**"
