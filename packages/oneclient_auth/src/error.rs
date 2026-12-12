@@ -5,6 +5,8 @@ use oneclient_net::RequestError;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum MinecraftAuthStep {
     DeviceCodeRequest,
+    ElyByAuthenticate,
+    ElyByRefresh,
     DeviceCodePoll,
     AuthCodeExchange,
     RefreshToken,
@@ -44,6 +46,8 @@ pub enum MinecraftAuthError {
         #[source]
         source: reqwest::Error,
     },
+    #[error("Ely.by sign-in failed: {message}")]
+    ElyByAuthenticationFailed { message: String },
     #[error("waiting for user to complete device authorization")]
     DeviceAuthorizationPending,
     #[error("device authorization polling interval increased; retrying")]
