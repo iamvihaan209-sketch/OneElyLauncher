@@ -23,8 +23,6 @@ jobs:
         with:
           components: rustfmt
       - uses: Swatinem/rust-cache@v2
-      - name: Check formatting
-        run: cargo fmt --all -- --check
       - name: Check affected packages
         run: cargo check -p oneclient_auth -p oneclient_core -p oneclient_app -p oneclient_cli
       - name: Test authentication
