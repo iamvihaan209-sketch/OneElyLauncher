@@ -120,6 +120,13 @@ async fn send(
     })
 }
 
+fn password_with_two_factor(password: &str, two_factor_code: Option<&str>) -> String {
+    match two_factor_code.filter(|code| !code.trim().is_empty()) {
+        Some(code) => format!("{password}:{}", code.trim()),
+        None => password.to_owned(),
+    }
+}
+
 pub async fn authenticate(
     client: &Client,
     username: &str,
@@ -127,10 +134,7 @@ pub async fn authenticate(
     two_factor_code: Option<&str>,
 ) -> Result<MinecraftAccount, MinecraftAuthError> {
     let client_token = Uuid::new_v4().simple().to_string();
-    let password = match two_factor_code.filter(|code| !code.trim().is_empty()) {
-        Some(code) => format!("{password}:{}", code.trim()),
-        None => password.to_owned(),
-    };
+    let password = password_with_two_factor(password, two_factor_code);
     let mut response = send(
         MinecraftAuthStep::ElyByAuthenticate,
         client.post(format!("{AUTH_SERVER}/auth/authenticate")).json(&json!({
@@ -165,6 +169,16 @@ pub async fn refresh(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_factor_code_is_appended_in_elyby_format() {
+        assert_eq!(
+            password_with_two_factor("secret", Some(" 123456 ")),
+            "secret:123456"
+        );
+        assert_eq!(password_with_two_factor("secret", None), "secret");
+        assert_eq!(password_with_two_factor("secret", Some("  ")), "secret");
+    }
 
     #[test]
     fn refresh_without_profile_fields_keeps_the_saved_profile_and_client_token() {
