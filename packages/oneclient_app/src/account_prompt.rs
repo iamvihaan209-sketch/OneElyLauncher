@@ -213,8 +213,9 @@ mod tests {
         let current = offline_account("Current".to_string());
 
         assert_eq!(
-            account_to_offer(Some(elyby.id), current.id, &[elyby.clone(), current]),
-            Some(&elyby)
+            account_to_offer(Some(elyby.id), current.id, &[elyby.clone(), current])
+                .map(|account| account.id),
+            Some(elyby.id)
         );
     }
 
