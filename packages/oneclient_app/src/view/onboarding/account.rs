@@ -298,7 +298,7 @@ fn elyby_dialog(
                                 .width(Size::fill())
                                 .spacing(6.)
                                 .child(label().text("Password").font_size(text_size(11.)).color(colors::fg_secondary()))
-                                .child(TextInput::new(password).mode(InputMode::Password).placeholder("Password")),
+                                .child(TextInput::new(password).mode(InputMode::new_password()).placeholder("Password")),
                         )
                         .child(
                             rect()
