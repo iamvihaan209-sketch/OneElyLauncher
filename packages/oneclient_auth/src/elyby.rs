@@ -139,10 +139,13 @@ pub async fn authenticate(
             "agent": { "name": "Minecraft", "version": 1 },
             "username": username,
             "password": password,
-            "clientToken": client_token,
+            "clientToken": client_token.clone(),
             "requestUser": true
         })),
     ).await?;
+    if response.client_token.is_empty() {
+        response.client_token = client_token;
+    }
     account_from_response(&mut response, None)
 }
 
