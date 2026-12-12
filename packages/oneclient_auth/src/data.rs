@@ -6,6 +6,7 @@ use uuid::Uuid;
 #[serde(rename_all = "snake_case")]
 pub enum AccountKind {
     Microsoft,
+    ElyBy,
     Offline,
 }
 
@@ -31,6 +32,10 @@ fn default_account_kind() -> AccountKind {
 impl MinecraftAccount {
     pub fn is_microsoft(&self) -> bool {
         self.kind == AccountKind::Microsoft
+    }
+
+    pub fn is_elyby(&self) -> bool {
+        self.kind == AccountKind::ElyBy
     }
 
     pub fn is_offline(&self) -> bool {
