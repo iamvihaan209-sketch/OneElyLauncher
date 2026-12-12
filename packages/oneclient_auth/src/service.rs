@@ -300,9 +300,24 @@ impl AuthService {
             if !force && !existing.is_expired() {
                 return Ok(existing);
             }
-            let refreshed = elyby::refresh(self.net.http(), &existing).await?;
-            self.store().await.commit_refreshed_account(refreshed.clone()).await?;
-            return Ok(refreshed);
+            return match elyby::refresh(self.net.http(), &existing).await {
+                Ok(refreshed) => {
+                    self.store()
+                        .await
+                        .commit_refreshed_account(refreshed.clone())
+                        .await?;
+                    Ok(refreshed)
+                }
+                Err(err) => {
+                    let err = AuthError::from(err);
+                    if store::is_transient_auth_error(&err) {
+                        tracing::warn!("keeping existing Ely.by token after transient renewal failure: {err}");
+                        Ok(existing)
+                    } else {
+                        Err(err)
+                    }
+                }
+            };
         }
         if !existing.is_microsoft()
             || (!force && !existing.needs_sign_in() && !existing.is_expired())
