@@ -68,12 +68,12 @@ jobs:
         shell: pwsh
         run: |
           git config --global core.longpaths true
-          $vs = & "${env:ProgramFiles(x86)}\\Microsoft Visual Studio\\Installer\\vswhere.exe" -latest -products * -property installationPath
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
           if (-not $vs) { Write-Error 'No Visual Studio installation found'; exit 1 }
-          if (-not (Test-Path "$env:ProgramFiles\\LLVM\\bin\\clang-cl.exe")) { Write-Error 'LLVM is not installed'; exit 1 }
-          New-Item -ItemType Junction -Force -Path "$env:ProgramFiles\\Microsoft Visual Studio\\2022\\BuildTools" -Target $vs -ErrorAction Stop
-          "LLVM_HOME=$env:ProgramFiles\\LLVM" >> $env:GITHUB_ENV
-          "$env:ProgramFiles\\LLVM\\bin" >> $env:GITHUB_PATH
+          if (-not (Test-Path "$env:ProgramFiles\LLVM\bin\clang-cl.exe")) { Write-Error 'LLVM is not installed'; exit 1 }
+          New-Item -ItemType Junction -Force -Path "$env:ProgramFiles\Microsoft Visual Studio\2022\BuildTools" -Target $vs -ErrorAction Stop
+          "LLVM_HOME=$env:ProgramFiles\LLVM" >> $env:GITHUB_ENV
+          "$env:ProgramFiles\LLVM\bin" >> $env:GITHUB_PATH
 
       - name: Build optimized application
         shell: bash
