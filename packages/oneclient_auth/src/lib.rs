@@ -4,6 +4,7 @@
 
 mod data;
 mod diagnostics;
+mod elyby;
 mod error;
 mod msa;
 mod offline;

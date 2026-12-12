@@ -148,7 +148,7 @@ impl CredentialsStore {
     pub async fn commit_refreshed_account(&mut self, account: MinecraftAccount) -> AuthResult<()> {
         self.users.insert(account.id, account);
         self.save().await?;
-        tracing::debug!("stored refreshed Microsoft account");
+        tracing::debug!("stored refreshed account");
         Ok(())
     }
 

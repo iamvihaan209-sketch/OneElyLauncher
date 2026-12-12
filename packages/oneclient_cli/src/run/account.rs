@@ -56,10 +56,10 @@ pub(super) async fn run(
                         } else {
                             account.username.clone()
                         },
-                        if account.is_offline() {
-                            "offline".to_string()
-                        } else {
-                            "microsoft".to_string()
+                        match account.kind {
+                            oneclient_auth::AccountKind::Offline => "offline".to_string(),
+                            oneclient_auth::AccountKind::Microsoft => "microsoft".to_string(),
+                            oneclient_auth::AccountKind::ElyBy => "Ely.by".to_string(),
                         },
                         dim(account.id),
                         if account.is_offline() {

@@ -106,7 +106,9 @@ fn account_to_offer(
     let last = accounts.iter().find(|account| {
         Some(account.id) == remembered && account.id != current && !account.needs_sign_in()
     })?;
-    let playable = last.is_microsoft() || accounts.iter().any(MinecraftAccount::is_microsoft);
+    let playable = last.is_microsoft()
+        || last.is_elyby()
+        || accounts.iter().any(MinecraftAccount::is_microsoft);
     playable.then_some(last)
 }
 
@@ -201,6 +203,19 @@ mod tests {
                 &[offline.clone(), microsoft.clone()]
             ),
             None
+        );
+    }
+
+    #[test]
+    fn an_elyby_account_is_playable_without_a_microsoft_account() {
+        let mut elyby = offline_account("ElyPlayer".to_string());
+        elyby.kind = AccountKind::ElyBy;
+        let current = offline_account("Current".to_string());
+
+        assert_eq!(
+            account_to_offer(Some(elyby.id), current.id, &[elyby.clone(), current])
+                .map(|account| account.id),
+            Some(elyby.id)
         );
     }
 

@@ -12,9 +12,9 @@ use crate::components::{
     use_microsoft_login,
 };
 use crate::hooks::{
-    AddOfflineAccountKeys, RefreshAccountKeys, RemoveAccountKeys, SetDefaultAccountKeys,
+    AddElyByAccountKeys, AddOfflineAccountKeys, RefreshAccountKeys, RemoveAccountKeys, SetDefaultAccountKeys,
     accounts_have_microsoft, try_accounts, try_default_account, use_accounts,
-    use_add_offline_account, use_current_account, use_refresh_account, use_remove_account,
+    use_add_elyby_account, use_add_offline_account, use_current_account, use_refresh_account, use_remove_account,
     use_set_default_account,
 };
 use crate::i18n::t;
@@ -37,14 +37,39 @@ impl Component for SettingsAccounts {
         let default_query = use_current_account();
 
         let msa = use_microsoft_login();
+        let add_elyby = use_add_elyby_account();
         let add_offline = use_add_offline_account();
         let set_default = use_set_default_account();
         let remove = use_remove_account();
         let refresh = use_refresh_account();
 
         let mut username = use_state(String::new);
+        let mut show_elyby = use_state(|| false);
+        let mut closing_elyby = use_state(|| false);
+        let mut elyby_username = use_state(String::new);
+        let mut elyby_password = use_state(String::new);
+        let mut elyby_two_factor = use_state(String::new);
         let mut show_offline = use_state(|| false);
         let mut closing_offline = use_state(|| false);
+
+        use_side_effect(move || {
+            if !*closing_elyby.read() {
+                return;
+            }
+            match &*add_elyby.read().state() {
+                MutationStateData::Settled { res: Ok(_), .. } => {
+                    closing_elyby.set(false);
+                    show_elyby.set(false);
+                    elyby_username.set(String::new());
+                    elyby_password.set(String::new());
+                    elyby_two_factor.set(String::new());
+                }
+                MutationStateData::Settled { res: Err(_), .. } => {
+                    closing_elyby.set(false);
+                }
+                _ => {}
+            }
+        });
 
         use_side_effect(move || {
             if !*closing_offline.read() {
@@ -73,6 +98,21 @@ impl Component for SettingsAccounts {
             .then(|| oneclient_auth::offline_uuid(&offline_name).to_string());
 
         let offline_error = mutation_err_text(&add_offline);
+
+        let on_confirm_elyby = move |_| {
+            let username = elyby_username.peek().trim().to_string();
+            let password = elyby_password.peek().clone();
+            let two_factor = elyby_two_factor.peek().trim().to_string();
+            if username.is_empty() || password.is_empty() {
+                return;
+            }
+            add_elyby.mutate(AddElyByAccountKeys {
+                username,
+                password,
+                two_factor_code: (!two_factor.is_empty()).then_some(two_factor),
+            });
+            closing_elyby.set(true);
+        };
 
         let on_confirm_offline = move |_| {
             let name = username.peek().trim().to_string();
@@ -109,8 +149,10 @@ impl Component for SettingsAccounts {
             .child(hero(
                 default_account,
                 has_microsoft,
+                add_elyby.read().state().is_loading(),
                 msa.pending,
                 msa.error.clone(),
+                move |_| show_elyby.set(true),
                 move |_| show_offline.set(true),
                 {
                     let msa = msa.clone();
@@ -121,6 +163,17 @@ impl Component for SettingsAccounts {
                 "oneclient.settings.accounts.section.your_accounts",
             )))
             .children(rows)
+            .maybe_child(show_elyby.read().then(|| {
+                elyby_dialog(
+                    elyby_username,
+                    elyby_password,
+                    elyby_two_factor,
+                    mutation_err_text(&add_elyby),
+                    add_elyby.read().state().is_loading(),
+                    on_confirm_elyby,
+                    show_elyby,
+                )
+            }))
             .maybe_child(show_offline.read().then(|| {
                 offline_dialog(
                     username,
@@ -138,8 +191,10 @@ impl Component for SettingsAccounts {
 fn hero(
     account: Option<MinecraftAccount>,
     has_microsoft: bool,
+    elyby_pending: bool,
     microsoft_pending: bool,
     error: Option<String>,
+    on_open_elyby: impl FnMut(Event<PressEventData>) + 'static,
     on_open_offline: impl FnMut(Event<PressEventData>) + 'static,
     on_add_microsoft: impl FnMut(Event<PressEventData>) + 'static,
 ) -> impl IntoElement {
@@ -203,7 +258,7 @@ fn hero(
                         .width(Size::fill())
                         .spacing(8.)
                         .child(
-                            // The two buttons overflow the ~245px beside the model at the 800px minimum so they wrap
+                            // The login choices wrap beside the model at the 800px minimum.
                             rect()
                                 .horizontal()
                                 .width(Size::fill())
@@ -212,6 +267,14 @@ fn hero(
                                 .child(
                                     Button::new()
                                         .primary()
+                                        .enabled(!elyby_pending)
+                                        .on_press(on_open_elyby)
+                                        .child(Icon::new(IconType::Globe01).size(16.))
+                                        .text(if elyby_pending { "Signing in…" } else { "Add Ely.by" }),
+                                )
+                                .child(
+                                    Button::new()
+                                        .secondary()
                                         .enabled(!microsoft_pending)
                                         .on_press(on_add_microsoft)
                                         .child(Icon::new(IconType::Globe01).size(16.))
@@ -230,9 +293,9 @@ fn hero(
                                         .text(t("oneclient.settings.accounts.add_offline")),
                                 ),
                         )
-                        .map(error, |el, msg| {
-                            el.child(hint_line(IconType::AlertTriangle, msg, colors::danger()))
-                        })
+                        .maybe_child(error.map(|msg| {
+                            hint_line(IconType::AlertTriangle, msg, colors::danger()).into_element()
+                        }))
                         .maybe(!has_microsoft, |el| {
                             el.child(hint_line(
                                 IconType::InfoCircle,
@@ -293,6 +356,106 @@ where
         } => Some(err.to_string()),
         _ => None,
     }
+}
+
+fn elyby_dialog(
+    username: State<String>,
+    mut password: State<String>,
+    mut two_factor: State<String>,
+    error: Option<String>,
+    pending: bool,
+    on_confirm: impl FnMut(Event<PressEventData>) + 'static,
+    mut show_elyby: State<bool>,
+) -> impl IntoElement {
+    OverlayPopup::new()
+        .on_close(move |()| {
+            show_elyby.set(false);
+            password.set(String::new());
+            two_factor.set(String::new());
+        })
+        .child(
+            rect()
+                .width(Size::window_percent(100.))
+                .height(Size::window_percent(100.))
+                .center()
+                .child(
+                    rect()
+                        .vertical()
+                        .width(Size::px(380.))
+                        .max_width(Size::window_percent(90.))
+                        .spacing(16.)
+                        .padding(Gaps::new_all(20.))
+                        .corner_radius(rounded(16.))
+                        .background(colors::page_elevated())
+                        .border(border_all_color(1., colors::component_border()))
+                        .child(
+                            label()
+                                .text("Sign in with Ely.by")
+                                .font_size(text_size(18.))
+                                .font_weight(FontWeight::SEMI_BOLD)
+                                .color(colors::fg_primary()),
+                        )
+                        .child(
+                            label()
+                                .text("Your password is sent to Ely.by over HTTPS and is not saved by the launcher.")
+                                .font_size(text_size(12.))
+                                .color(colors::fg_secondary()),
+                        )
+                        .child(
+                            rect()
+                                .vertical()
+                                .width(Size::fill())
+                                .spacing(6.)
+                                .child(field_label("Ely.by username or email"))
+                                .child(TextInput::new(username).placeholder("Username or email")),
+                        )
+                        .child(
+                            rect()
+                                .vertical()
+                                .width(Size::fill())
+                                .spacing(6.)
+                                .child(field_label("Password"))
+                                .child(TextInput::new(password).mode(InputMode::new_password()).placeholder("Password")),
+                        )
+                        .child(
+                            rect()
+                                .vertical()
+                                .width(Size::fill())
+                                .spacing(6.)
+                                .child(field_label("Two-factor code (optional)"))
+                                .child(TextInput::new(two_factor).placeholder("Authenticator code")),
+                        )
+                        .map(error, |el, msg| {
+                            el.child(hint_line(IconType::AlertTriangle, msg, colors::danger()))
+                        })
+                        .child(
+                            rect()
+                                .horizontal()
+                                .width(Size::fill())
+                                .main_align(Alignment::End)
+                                .spacing(8.)
+                                .child(
+                                    Button::new()
+                                        .ghost()
+                                        .on_press(move |_| {
+                                            show_elyby.set(false);
+                                            password.set(String::new());
+                                            two_factor.set(String::new());
+                                        })
+                                        .text(t("oneclient.common.cancel")),
+                                )
+                                .child(
+                                    Button::new()
+                                        .primary()
+                                        .enabled(!pending)
+                                        .on_press(on_confirm)
+                                        .child(Icon::new(IconType::Plus).size(16.))
+                                        .text(if pending { "Signing in…" } else { "Sign in" }),
+                                ),
+                        ),
+                ),
+        )
+        .into_element()
 }
 
 fn offline_dialog(
@@ -454,7 +617,8 @@ impl Component for AccountRow {
         let is_microsoft = self.kind == AccountKind::Microsoft;
         let signed_out = is_microsoft && self.signed_out;
         // A signed-out entry has no token left to call expired
-        let expired = is_microsoft && !signed_out && self.expires <= Utc::now();
+        let can_refresh = is_microsoft || self.kind == AccountKind::ElyBy;
+        let expired = can_refresh && !signed_out && self.expires <= Utc::now();
         let identity_opacity = if signed_out { SIGNED_OUT_OPACITY } else { 1. };
         let sign_in = self.sign_in.clone();
 
@@ -574,7 +738,7 @@ impl Component for AccountRow {
                     })
                     .into_element()
             }))
-            .maybe_child((is_microsoft && !signed_out).then(|| {
+            .maybe_child((can_refresh && !signed_out).then(|| {
                 Button::new()
                     .ghost()
                     .icon()
@@ -637,6 +801,7 @@ impl Component for AccountRow {
 fn kind_label(kind: AccountKind) -> &'static str {
     match kind {
         AccountKind::Microsoft => "Microsoft",
+        AccountKind::ElyBy => "Ely.by",
         AccountKind::Offline => t("oneclient.settings.accounts.kind.offline"),
     }
 }

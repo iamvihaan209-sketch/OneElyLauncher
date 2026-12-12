@@ -8,6 +8,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::data::{LoginPageCopy, MicrosoftLoginSession, MinecraftAccount};
+use crate::elyby;
 use crate::error::{AuthError, AuthResult, MinecraftAuthError};
 use crate::msa::{self, PendingBrowserLogin};
 use crate::store::{self, CredentialsStore};
@@ -202,6 +203,20 @@ impl AuthService {
             .await
     }
 
+    /// Sign in to Ely.by using its Yggdrasil authentication service. The
+    /// password is used only for this request and is never persisted.
+    #[tracing::instrument(skip(self, password, two_factor_code), fields(username = %username))]
+    pub async fn add_elyby_account(
+        &self,
+        username: String,
+        password: String,
+        two_factor_code: Option<String>,
+    ) -> AuthResult<MinecraftAccount> {
+        let account = elyby::authenticate(self.net.http(), &username, &password, two_factor_code.as_deref())
+            .await?;
+        self.store().await.commit_account(account).await
+    }
+
     pub async fn list_accounts(&self) -> Vec<MinecraftAccount> {
         self.store().await.list_accounts()
     }
@@ -274,6 +289,35 @@ impl AuthService {
             return Err(AuthError::SessionExpired {
                 username: existing.username,
             });
+        }
+        if existing.is_elyby() {
+            if !force && !existing.is_expired() {
+                return Ok(existing);
+            }
+            let guard = self.refresh_guard(id);
+            let _serialised = guard.lock().await;
+            let existing = self.account_snapshot(id).await?;
+            if !force && !existing.is_expired() {
+                return Ok(existing);
+            }
+            return match elyby::refresh(self.net.http(), &existing).await {
+                Ok(refreshed) => {
+                    self.store()
+                        .await
+                        .commit_refreshed_account(refreshed.clone())
+                        .await?;
+                    Ok(refreshed)
+                }
+                Err(err) => {
+                    let err = AuthError::from(err);
+                    if store::is_transient_auth_error(&err) {
+                        tracing::warn!("keeping existing Ely.by token after transient renewal failure: {err}");
+                        Ok(existing)
+                    } else {
+                        Err(err)
+                    }
+                }
+            };
         }
         if !existing.is_microsoft()
             || (!force && !existing.needs_sign_in() && !existing.is_expired())
@@ -369,7 +413,9 @@ impl AuthService {
             .await
             .users
             .values()
-            .filter(|a| a.is_microsoft() && !a.needs_sign_in() && a.is_expired())
+            .filter(|a| {
+                (a.is_microsoft() || a.is_elyby()) && !a.needs_sign_in() && a.is_expired()
+            })
             .map(|a| a.id)
             .collect();
 
