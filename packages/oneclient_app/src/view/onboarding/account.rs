@@ -243,8 +243,8 @@ fn sign_in_card(
 
 fn elyby_dialog(
     username: State<String>,
-    password: State<String>,
-    two_factor: State<String>,
+    mut password: State<String>,
+    mut two_factor: State<String>,
     error: Option<String>,
     pending: bool,
     on_confirm: impl FnMut(Event<PressEventData>) + 'static,
