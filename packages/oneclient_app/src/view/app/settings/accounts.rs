@@ -293,9 +293,9 @@ fn hero(
                                         .text(t("oneclient.settings.accounts.add_offline")),
                                 ),
                         )
-                        .map(error, |el, msg| {
-                            el.child(hint_line(IconType::AlertTriangle, msg, colors::danger()))
-                        })
+                        .maybe_child(error.map(|msg| {
+                            hint_line(IconType::AlertTriangle, msg, colors::danger()).into_element()
+                        }))
                         .maybe(!has_microsoft, |el| {
                             el.child(hint_line(
                                 IconType::InfoCircle,
