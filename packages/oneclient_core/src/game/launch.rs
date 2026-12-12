@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
+use sha2::{Digest, Sha256};
 use interfrost::api::minecraft::ArgumentType;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
@@ -190,6 +191,61 @@ pub async fn launch_cluster_or_repair(
         tracing::error!(cluster_id, "launch failed again after repair: {err:#}");
     })
     .map_err(Into::into)
+}
+
+const AUTHLIB_INJECTOR_URL: &str =
+    "https://authlib-injector.yushi.moe/artifact/56/authlib-injector-1.2.8.jar";
+const AUTHLIB_INJECTOR_SHA256: &str =
+    "9c7f4343e6c82034958ffb48c14a2cb0c85928be7283103ce17da00c6d5a7b10";
+const ELYBY_AUTHLIB_API: &str = "https://account.ely.by/api/authlib-injector/";
+static AUTHLIB_INJECTOR_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Fetches the official authlib-injector build and verifies its pinned SHA-256
+/// before it is ever passed to the JVM. A damaged cached copy is replaced.
+async fn ensure_authlib_injector(state: &LauncherState) -> LauncherResult<std::path::PathBuf> {
+    let _guard = AUTHLIB_INJECTOR_LOCK.lock().await;
+    let path = paths::metadata_dir()?.join("authlib-injector-1.2.8.jar");
+
+    if let Ok(bytes) = tokio::fs::read(&path).await {
+        let digest = format!("{:x}", Sha256::digest(&bytes));
+        if digest == AUTHLIB_INJECTOR_SHA256 {
+            return Ok(path);
+        }
+        tracing::warn!("cached authlib-injector failed its SHA-256 check; downloading a clean copy");
+        let _ = tokio::fs::remove_file(&path).await;
+    }
+
+    let response = state.services.requester.http()
+        .get(AUTHLIB_INJECTOR_URL)
+        .send()
+        .await
+        .map_err(|err| crate::LauncherError::Minecraft(format!(
+            "could not download authlib-injector: {err}"
+        )))?;
+    if !response.status().is_success() {
+        return Err(crate::LauncherError::Minecraft(format!(
+            "authlib-injector download returned HTTP {}",
+            response.status()
+        )));
+    }
+    let bytes = response.bytes().await.map_err(|err| {
+        crate::LauncherError::Minecraft(format!("could not read authlib-injector download: {err}"))
+    })?;
+    let actual = format!("{:x}", Sha256::digest(&bytes));
+    if actual != AUTHLIB_INJECTOR_SHA256 {
+        return Err(GameError::HashMismatch {
+            path: path.display().to_string(),
+            expected: AUTHLIB_INJECTOR_SHA256.to_string(),
+            actual,
+        }.into());
+    }
+
+    let parent = path.parent().ok_or_else(|| {
+        crate::LauncherError::Minecraft("invalid authlib-injector cache path".into())
+    })?;
+    tokio::fs::create_dir_all(parent).await?;
+    tokio::fs::write(&path, &bytes).await?;
+    Ok(path)
 }
 
 fn jvm_args_with(profile_args: Option<&str>, extra: Option<&str>) -> String {
@@ -610,6 +666,17 @@ async fn start(
         &java.os_arch,
         java.major,
     )?;
+
+    if account.is_elyby() {
+        let injector = ensure_authlib_injector(state).await?;
+        // Ely.by's metadata endpoint advertises the Yggdrasil API to Authlib.
+        // This keeps the Microsoft and offline launch paths completely unchanged.
+        jvm_args.push(format!(
+            "-javaagent:{}={}",
+            injector.display(),
+            ELYBY_AUTHLIB_API
+        ));
+    }
 
     let mods_dir = paths::cluster_mods_dir(&cluster.folder_name)?;
     if let Some(arg) = crate::game::mods_folder_argument(
