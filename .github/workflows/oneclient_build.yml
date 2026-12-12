@@ -1,0 +1,94 @@
+name: OneClient Optimized Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oneclient-optimized-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            target: aarch64-apple-darwin
+            name: macos-aarch64
+          - platform: macos-latest
+            target: x86_64-apple-darwin
+            name: macos-x86_64
+            macos_deployment_target: '10.14'
+          - platform: ubuntu-22.04
+            target: ''
+            name: linux-x86_64
+          - platform: windows-latest
+            target: ''
+            name: windows-x86_64
+          - platform: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            name: windows-aarch64
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set macOS deployment target
+        if: matrix.macos_deployment_target != ''
+        run: echo "MACOSX_DEPLOYMENT_TARGET=${{ matrix.macos_deployment_target }}" >> "$GITHUB_ENV"
+
+      - name: Set up Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          target: ${{ matrix.target }}
+          save-cache: true
+          restore-cache: true
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config clang python3 \
+            libfontconfig-dev libfreetype-dev \
+            libgl1-mesa-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libdbus-1-dev
+
+      - name: Prepare Windows ARM build environment
+        if: matrix.platform == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          git config --global core.longpaths true
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          if (-not $vs) { Write-Error 'No Visual Studio installation found'; exit 1 }
+          if (-not (Test-Path "$env:ProgramFiles\LLVM\bin\clang-cl.exe")) { Write-Error 'LLVM is not installed'; exit 1 }
+          New-Item -ItemType Junction -Force -Path "$env:ProgramFiles\Microsoft Visual Studio\2022\BuildTools" -Target $vs -ErrorAction Stop
+          "LLVM_HOME=$env:ProgramFiles\LLVM" >> $env:GITHUB_ENV
+          "$env:ProgramFiles\LLVM\bin" >> $env:GITHUB_PATH
+
+      - name: Build optimized application
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.platform }}" = "windows-11-arm" ]; then
+            subst T: "$(cygpath -w "$GITHUB_WORKSPACE")"
+            export CARGO_TARGET_DIR=T:/target
+          fi
+          if [ -n "${{ matrix.target }}" ]; then
+            cargo build --release --bin oneclient_app --target "${{ matrix.target }}"
+          else
+            cargo build --release --bin oneclient_app
+          fi
+
+      - name: Upload optimized binary
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: oneclient-${{ matrix.name }}-fat-lto
+          path: |
+            ${{ matrix.target != '' && format('target/{0}/release', matrix.target) || 'target/release' }}/oneclient_app${{ startsWith(matrix.platform, 'windows') && '.exe' || '' }}
+          if-no-files-found: error
+          retention-days: 14
