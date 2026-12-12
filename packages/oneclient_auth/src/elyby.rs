@@ -13,9 +13,9 @@ use crate::data::{AccountKind, MinecraftAccount};
 use crate::error::{MinecraftAuthError, MinecraftAuthStep};
 
 const AUTH_SERVER: &str = "https://authserver.ely.by";
-/// Refresh a little before the typical Ely.by token lifetime rather than
-/// waiting until the server has already rejected the session.
-const TOKEN_REFRESH_AFTER_SECONDS: i64 = 12 * 24 * 60 * 60;
+/// Ely.by's Yggdrasil response does not expose an expiry timestamp. Refresh
+/// conservatively every twelve hours so launches do not rely on an assumed TTL.
+const TOKEN_REFRESH_AFTER_SECONDS: i64 = 12 * 60 * 60;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
