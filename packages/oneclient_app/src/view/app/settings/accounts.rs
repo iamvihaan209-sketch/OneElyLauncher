@@ -258,7 +258,7 @@ fn hero(
                         .width(Size::fill())
                         .spacing(8.)
                         .child(
-                            // The two buttons overflow the ~245px beside the model at the 800px minimum so they wrap
+                            // The login choices wrap beside the model at the 800px minimum.
                             rect()
                                 .horizontal()
                                 .width(Size::fill())
@@ -437,7 +437,11 @@ fn elyby_dialog(
                                 .child(
                                     Button::new()
                                         .ghost()
-                                        .on_press(move |_| show_elyby.set(false))
+                                        .on_press(move |_| {
+                                            show_elyby.set(false);
+                                            password.set(String::new());
+                                            two_factor.set(String::new());
+                                        })
                                         .text(t("oneclient.common.cancel")),
                                 )
                                 .child(
