@@ -30,6 +30,7 @@ struct AuthResponse {
     access_token: String,
     #[serde(default)]
     client_token: String,
+    #[serde(default)]
     selected_profile: Option<Profile>,
     #[serde(default)]
     available_profiles: Vec<Profile>,
@@ -42,11 +43,18 @@ struct ApiError {
     error: Option<String>,
 }
 
-fn profile(response: &mut AuthResponse) -> Result<Profile, MinecraftAuthError> {
+fn profile(
+    response: &mut AuthResponse,
+    previous: Option<&MinecraftAccount>,
+) -> Result<Profile, MinecraftAuthError> {
     response.selected_profile.take()
         .or_else(|| response.available_profiles.first().map(|p| Profile {
             id: p.id.clone(),
             name: p.name.clone(),
+        }))
+        .or_else(|| previous.map(|account| Profile {
+            id: account.id.simple().to_string(),
+            name: account.username.clone(),
         }))
         .ok_or_else(|| MinecraftAuthError::ElyByAuthenticationFailed {
             message: "Ely.by did not return a Minecraft profile for this account.".into(),
@@ -57,7 +65,7 @@ fn account_from_response(
     response: &mut AuthResponse,
     previous: Option<&MinecraftAccount>,
 ) -> Result<MinecraftAccount, MinecraftAuthError> {
-    let selected = profile(response)?;
+    let selected = profile(response, previous)?;
     let id = Uuid::parse_str(&selected.id).map_err(|_| {
         MinecraftAuthError::ElyByAuthenticationFailed {
             message: "Ely.by returned an invalid Minecraft profile ID.".into(),
