@@ -207,6 +207,18 @@ mod tests {
     }
 
     #[test]
+    fn an_elyby_account_is_playable_without_a_microsoft_account() {
+        let mut elyby = offline_account("ElyPlayer".to_string());
+        elyby.kind = AccountKind::ElyBy;
+        let current = offline_account("Current".to_string());
+
+        assert_eq!(
+            account_to_offer(Some(elyby.id), current.id, &[elyby.clone(), current]),
+            Some(&elyby)
+        );
+    }
+
+    #[test]
     fn only_the_nicks_are_marked() {
         let text = format!("{} or {}", mark_nick("Steve"), mark_nick("Alex"));
         let parts: Vec<_> = nick_parts(&text).collect();
