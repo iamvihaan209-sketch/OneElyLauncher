@@ -243,11 +243,21 @@ impl MutationCapability for AddMicrosoftAccountMutation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AddElyByAccountMutation;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct AddElyByAccountKeys {
     pub username: String,
     pub password: String,
     pub two_factor_code: Option<String>,
+}
+
+impl std::fmt::Debug for AddElyByAccountKeys {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AddElyByAccountKeys")
+            .field("username", &self.username)
+            .field("password", &"[redacted]")
+            .field("two_factor_code", &self.two_factor_code.as_ref().map(|_| "[redacted]"))
+            .finish()
+    }
 }
 
 impl MutationCapability for AddElyByAccountMutation {
