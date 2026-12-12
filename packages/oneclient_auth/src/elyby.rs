@@ -170,6 +170,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn refresh_without_profile_fields_keeps_the_saved_profile_and_client_token() {
+        let original = MinecraftAccount {
+            id: Uuid::parse_str("12345678-1234-1234-1234-123456789012").unwrap(),
+            username: "Player".into(),
+            access_token: "old-access".into(),
+            refresh_token: "stable-client".into(),
+            expires: Utc::now(),
+            kind: AccountKind::ElyBy,
+            signed_out: false,
+        };
+        let mut response = AuthResponse {
+            access_token: "new-access".into(),
+            client_token: String::new(),
+            selected_profile: None,
+            available_profiles: Vec::new(),
+        };
+
+        let refreshed = account_from_response(&mut response, Some(&original)).expect("refresh");
+        assert_eq!(refreshed.id, original.id);
+        assert_eq!(refreshed.username, original.username);
+        assert_eq!(refreshed.access_token, "new-access");
+        assert_eq!(refreshed.refresh_token, "stable-client");
+    }
+
+    #[test]
     fn account_kind_is_elyby_and_client_token_is_kept_for_refresh() {
         let mut response = AuthResponse {
             access_token: "access".into(),
