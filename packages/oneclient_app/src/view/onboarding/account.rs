@@ -320,7 +320,11 @@ fn elyby_dialog(
                                 .child(
                                     Button::new()
                                         .ghost()
-                                        .on_press(move |_| show_elyby.set(false))
+                                        .on_press(move |_| {
+                                            show_elyby.set(false);
+                                            password.set(String::new());
+                                            two_factor.set(String::new());
+                                        })
                                         .text(t("oneclient.common.cancel")),
                                 )
                                 .child(
