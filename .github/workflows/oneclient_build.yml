@@ -2,6 +2,11 @@ name: OneClient Optimized Build
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/oneclient_build.yml
 
 permissions:
   contents: write
@@ -117,7 +122,7 @@ jobs:
             for binary in "$artifact_dir"/*; do
               [ -f "$binary" ] || continue
               suffix=""
-              [[ "$binary" == *.exe ]] && suffix=".exe"
+              if [[ "$binary" == *.exe ]]; then suffix=".exe"; fi
               cp "$binary" "release-assets/${artifact_name}${suffix}"
             done
           done
