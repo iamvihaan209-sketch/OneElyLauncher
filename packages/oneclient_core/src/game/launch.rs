@@ -193,6 +193,14 @@ pub async fn launch_cluster_or_repair(
     .map_err(Into::into)
 }
 
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<Vec<_>>()
+        .join("")
+}
+
 const AUTHLIB_INJECTOR_URL: &str =
     "https://authlib-injector.yushi.moe/artifact/56/authlib-injector-1.2.8.jar";
 const AUTHLIB_INJECTOR_SHA256: &str =
@@ -207,7 +215,7 @@ async fn ensure_authlib_injector(state: &LauncherState) -> LauncherResult<std::p
     let path = paths::metadata_dir()?.join("authlib-injector-1.2.8.jar");
 
     if let Ok(bytes) = tokio::fs::read(&path).await {
-        let digest = format!("{:x}", Sha256::digest(&bytes));
+        let digest = sha256_hex(&bytes);
         if digest == AUTHLIB_INJECTOR_SHA256 {
             return Ok(path);
         }
@@ -231,7 +239,7 @@ async fn ensure_authlib_injector(state: &LauncherState) -> LauncherResult<std::p
     let bytes = response.bytes().await.map_err(|err| {
         crate::LauncherError::Minecraft(format!("could not read authlib-injector download: {err}"))
     })?;
-    let actual = format!("{:x}", Sha256::digest(&bytes));
+    let actual = sha256_hex(&bytes);
     if actual != AUTHLIB_INJECTOR_SHA256 {
         return Err(GameError::HashMismatch {
             path: path.display().to_string(),
