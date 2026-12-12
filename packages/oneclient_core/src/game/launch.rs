@@ -197,7 +197,7 @@ const AUTHLIB_INJECTOR_URL: &str =
     "https://authlib-injector.yushi.moe/artifact/56/authlib-injector-1.2.8.jar";
 const AUTHLIB_INJECTOR_SHA256: &str =
     "9c7f4343e6c82034958ffb48c14a2cb0c85928be7283103ce17da00c6d5a7b10";
-const ELYBY_AUTHLIB_API: &str = "https://account.ely.by/api/authlib-injector/";
+const ELYBY_AUTHLIB_API: &str = "ely.by";
 static AUTHLIB_INJECTOR_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Fetches the official authlib-injector build and verifies its pinned SHA-256
