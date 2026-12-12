@@ -1,0 +1,31 @@
+name: Ely.by integration checks
+
+on:
+  pull_request:
+    paths:
+      - "packages/oneclient_auth/**"
+      - "packages/oneclient_core/**"
+      - "packages/oneclient_app/**"
+      - "packages/oneclient_cli/**"
+      - ".github/workflows/elyby-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Check affected packages
+        run: cargo check -p oneclient_auth -p oneclient_core -p oneclient_app -p oneclient_cli
+      - name: Test authentication
+        run: cargo test -p oneclient_auth
