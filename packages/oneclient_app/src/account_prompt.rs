@@ -106,7 +106,9 @@ fn account_to_offer(
     let last = accounts.iter().find(|account| {
         Some(account.id) == remembered && account.id != current && !account.needs_sign_in()
     })?;
-    let playable = last.is_microsoft() || accounts.iter().any(MinecraftAccount::is_microsoft);
+    let playable = last.is_microsoft()
+        || last.is_elyby()
+        || accounts.iter().any(MinecraftAccount::is_microsoft);
     playable.then_some(last)
 }
 
