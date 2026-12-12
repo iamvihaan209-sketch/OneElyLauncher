@@ -398,7 +398,9 @@ impl AuthService {
             .await
             .users
             .values()
-            .filter(|a| a.is_microsoft() && !a.needs_sign_in() && a.is_expired())
+            .filter(|a| {
+                (a.is_microsoft() || a.is_elyby()) && !a.needs_sign_in() && a.is_expired()
+            })
             .map(|a| a.id)
             .collect();
 
